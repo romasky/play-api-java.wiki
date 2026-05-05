@@ -23,15 +23,15 @@ Active filter: `@Run and not @Ignore and not @Bug and not @NotImplemented`
 | `@CRUD` | Data-mutating endpoint marker |
 | `@Mail` | Mail API features |
 | `@Options` | OPTIONS endpoint |
-| `@allure.label.feature=X` | Allure feature grouping |
-| `@allure.label.story=X` | Allure story grouping |
-| `@allure.label.severity=critical` | Allure severity marker |
+| `@allure.label.feature:X` | Allure feature grouping (note: colon, not `=`) |
+| `@allure.label.story:X` | Allure story grouping |
+| `@allure.label.severity:critical` | Allure severity marker |
 
 ---
 
 ## HealthTests.feature
 
-**Feature tags:** `@AllTests @Health @allure.label.feature=Health @allure.label.story=Availability`
+**Feature tags:** `@AllTests @Health @allure.label.feature:Health @allure.label.story:Availability`
 **Scenarios: 3**
 
 | # | Tags | Description |
@@ -44,7 +44,7 @@ Active filter: `@Run and not @Ignore and not @Bug and not @NotImplemented`
 
 ## LoginTests.feature
 
-**Feature tags:** `@AllTests @Auth @Login @allure.label.feature=Auth @allure.label.story=Login`
+**Feature tags:** `@AllTests @Auth @Login @allure.label.feature:Auth @allure.label.story:Login`
 **Scenarios: 11** (4 positive, 7 negative)
 
 | # | Tags | Description |
@@ -65,7 +65,7 @@ Active filter: `@Run and not @Ignore and not @Bug and not @NotImplemented`
 
 ## CreateUserTests.feature
 
-**Feature tags:** `@AllTests @Users @CreateUser @allure.label.feature=Users @allure.label.story=Create_User`
+**Feature tags:** `@AllTests @Users @CreateUser @allure.label.feature:Users @allure.label.story:Create_User`
 **Scenarios: 28** (13 positive incl. outlines, 15 negative)
 
 | # | Tags | Description |
@@ -100,7 +100,7 @@ Active filter: `@Run and not @Ignore and not @Bug and not @NotImplemented`
 
 ## GetUserTests.feature
 
-**Feature tags:** `@AllTests @Users @CRUD @GetUser @allure.label.feature=Users @allure.label.story=Get_User`
+**Feature tags:** `@AllTests @Users @CRUD @GetUser @allure.label.feature:Users @allure.label.story:Get_User`
 **Scenarios: 4**
 
 | # | Tags | Description |
@@ -113,7 +113,7 @@ Active filter: `@Run and not @Ignore and not @Bug and not @NotImplemented`
 
 ## ListUsersTests.feature
 
-**Feature tags:** `@AllTests @Users @CRUD @ListUsers @allure.label.feature=Users @allure.label.story=List_Users`
+**Feature tags:** `@AllTests @Users @CRUD @ListUsers @allure.label.feature:Users @allure.label.story:List_Users`
 **Scenarios: 5**
 
 | # | Tags | Description |
@@ -128,7 +128,7 @@ Active filter: `@Run and not @Ignore and not @Bug and not @NotImplemented`
 
 ## UserExistsTests.feature
 
-**Feature tags:** `@AllTests @Users @CRUD @UserExists @allure.label.feature=Users @allure.label.story=User_Exists`
+**Feature tags:** `@AllTests @Users @CRUD @UserExists @allure.label.feature:Users @allure.label.story:User_Exists`
 **Scenarios: 6**
 
 | # | Tags | Description |
@@ -144,7 +144,7 @@ Active filter: `@Run and not @Ignore and not @Bug and not @NotImplemented`
 
 ## UpdateUserTests.feature
 
-**Feature tags:** `@AllTests @Users @CRUD @UpdateUser @allure.label.feature=Users @allure.label.story=Update_User`
+**Feature tags:** `@AllTests @Users @CRUD @UpdateUser @allure.label.feature:Users @allure.label.story:Update_User`
 **Scenarios: 7**
 
 | # | Tags | Description |
@@ -161,7 +161,7 @@ Active filter: `@Run and not @Ignore and not @Bug and not @NotImplemented`
 
 ## PatchUserTests.feature
 
-**Feature tags:** `@AllTests @Users @CRUD @PatchUser @allure.label.feature=Users @allure.label.story=Patch_User`
+**Feature tags:** `@AllTests @Users @CRUD @PatchUser @allure.label.feature:Users @allure.label.story:Patch_User`
 **Scenarios: 7**
 
 | # | Tags | Description |
@@ -178,7 +178,7 @@ Active filter: `@Run and not @Ignore and not @Bug and not @NotImplemented`
 
 ## DeleteUserTests.feature
 
-**Feature tags:** `@AllTests @Users @CRUD @DeleteUser @allure.label.feature=Users @allure.label.story=Delete_User`
+**Feature tags:** `@AllTests @Users @CRUD @DeleteUser @allure.label.feature:Users @allure.label.story:Delete_User`
 **Scenarios: 6**
 
 | # | Tags | Description |
@@ -194,7 +194,7 @@ Active filter: `@Run and not @Ignore and not @Bug and not @NotImplemented`
 
 ## LogoutTests.feature
 
-**Feature tags:** `@AllTests @Users @CRUD @Logout @allure.label.feature=Auth @allure.label.story=Logout`
+**Feature tags:** `@AllTests @Users @CRUD @Logout @allure.label.feature:Auth @allure.label.story:Logout`
 **Scenarios: 7**
 
 | # | Tags | Description |
@@ -211,7 +211,7 @@ Active filter: `@Run and not @Ignore and not @Bug and not @NotImplemented`
 
 ## MailTests.feature
 
-**Feature tags:** `@AllTests @Mail @allure.label.feature=Mail @allure.label.story=Mailbox`
+**Feature tags:** `@AllTests @Mail @allure.label.feature:Mail @allure.label.story:Mailbox`
 **Scenarios: 38**
 
 ### Create Mailbox (13)
@@ -264,7 +264,7 @@ Active filter: `@Run and not @Ignore and not @Bug and not @NotImplemented`
 
 ## OptionsTests.feature
 
-**Feature tags:** `@AllTests @Options @allure.label.feature=Users @allure.label.story=Options`
+**Feature tags:** `@AllTests @Options @allure.label.feature:Users @allure.label.story:Options`
 **Scenarios: 2**
 
 | # | Tags | Description |
