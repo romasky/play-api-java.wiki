@@ -60,6 +60,8 @@ mvn allure:report
 ```
 Runs `if: always()` — executes even if tests failed.
 
+Uses `allure-maven 3.0.1` which automatically downloads and runs **Allure Report 3.8.0** CLI to generate the HTML report. The JVM adapter (`allure-cucumber7-jvm 2.29.1`) writes raw results during `mvn test`; the report generator is a separate step.
+
 ### 5. Upload Allure results (raw)
 ```yaml
 uses: actions/upload-artifact@v4

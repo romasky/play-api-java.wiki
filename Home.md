@@ -11,7 +11,8 @@ Automated API test framework for [play-qa.com](https://www.play-qa.com), built o
 | Test runner | JUnit Platform Suite | 5.10.2 |
 | HTTP client | REST Assured | 5.4.0 |
 | Serialization | Jackson | 2.17.0 |
-| Reporting | Allure | 2.27.0 |
+| Reporting (adapter) | Allure JVM | 2.29.1 |
+| Reporting (generator) | Allure Report | 3.8.0 |
 | Code generation | Lombok | 1.18.38 |
 
 ## Coverage
