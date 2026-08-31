@@ -101,20 +101,21 @@ Active filter: `@Run and not @Ignore and not @Bug and not @NotImplemented`
 ## GetUserTests.feature
 
 **Feature tags:** `@AllTests @Users @CRUD @GetUser @allure.label.feature:Users @allure.label.story:Get_User`
-**Scenarios: 4**
+**Scenarios: 5**
 
 | # | Tags | Description |
 |---|---|---|
 | 1 | `@Run @Smoke` | Get by ID → 200, body does NOT contain `access_token` or `password` |
-| 2 | `@Run` | Non-existent 24-char ID → 404 `USER_NOT_FOUND` |
-| 3 | `@Run` | **Outline:** malformed IDs × 3 examples (`abc`, 24×`z`, `123`) → 404 |
+| 2 | `@Run` | Get by ID → 200, returns same id and all core fields (typed `UserResp`) |
+| 3 | `@Run` | Non-existent 24-char ID → 404 `USER_NOT_FOUND` |
+| 4 | `@Run` | **Outline:** malformed IDs × 3 examples (`abc`, 24×`z`, `123`) → 404 |
 
 ---
 
 ## ListUsersTests.feature
 
 **Feature tags:** `@AllTests @Users @CRUD @ListUsers @allure.label.feature:Users @allure.label.story:List_Users`
-**Scenarios: 5**
+**Scenarios: 12** (5 positive, 7 negative/boundary)
 
 | # | Tags | Description |
 |---|---|---|
@@ -123,6 +124,7 @@ Active filter: `@Run and not @Ignore and not @Bug and not @NotImplemented`
 | 3 | `@Run` | `per_page=100` → at most 100 results |
 | 4 | `@Run` | Response does NOT contain `access_token` or `password` |
 | 5 | `@Run` | `Cache-Control` header contains `no-store` |
+| 6 | `@Run` | **Outline:** invalid pagination × 7 (per_page 0/-5/100000, page 0/-1, non-numeric page/perPage) → no 5xx, status in {200,400} |
 
 ---
 
@@ -209,6 +211,28 @@ Active filter: `@Run and not @Ignore and not @Bug and not @NotImplemented`
 
 ---
 
+## TokenSecurityTests.feature
+
+**Feature tags:** `@allure.label.epic:Authentication @allure.label.suite:User_Management @allure.label.subSuite:Token_Security`
+**Scenarios: 12** (all negative)
+
+Guards auth-bypass and cross-account (IDOR) on the mutating user endpoints. See [[Token-Security]] for the full write-up, including the verified verdict on the reported "empty Bearer" bug.
+
+| # | Tags | Description |
+|---|---|---|
+| 1 | `@Run` | PATCH with empty Bearer (`"Bearer "`) → 401 `INVALID_TOKEN_FORMAT` |
+| 2 | `@Run` | PUT with empty Bearer → 401 `INVALID_TOKEN_FORMAT` |
+| 3 | `@Run` | DELETE with empty Bearer → 401 `INVALID_TOKEN_FORMAT` |
+| 4 | `@Run` | Logout with empty Bearer → 401 `INVALID_TOKEN_FORMAT` |
+| 5 | `@Run` | Logged-out attacker with empty Bearer cannot DELETE another account → 401 |
+| 6 | `@Run` | Logged-out attacker with empty Bearer cannot PATCH another account → 401 |
+| 7 | `@Run` | **Outline:** malformed Authorization header × 5 (garbage, no `Bearer` prefix, `Basic`, `Bearer` only, numeric junk) → 401 |
+| 8 | `@Run` | User B's valid token cannot logout user A → 401 `INVALID_TOKEN` |
+
+> **Reported "empty Bearer auth-bypass" — NOT reproduced.** Verified against the live API: `Authorization: Bearer ` (empty token, trailing space) is rejected on all mutating endpoints with `401 INVALID_TOKEN_FORMAT`; the logged-out-attacker IDOR vector is also 401. These scenarios lock in that correct behavior.
+
+---
+
 ## MailTests.feature
 
 **Feature tags:** `@AllTests @Mail @allure.label.feature:Mail @allure.label.story:Mailbox`
@@ -235,7 +259,7 @@ Active filter: `@Run and not @Ignore and not @Bug and not @NotImplemented`
 
 ### Get Messages (4)
 - New mailbox → 200, count=0
-- List items have no `html_body` field
+- List items have no full `body` / `html_body` field (asserted via typed `MessagesListResp`)
 - After send → count=1
 - Non-existent mailbox → 404 `MAILBOX_NOT_FOUND`
 

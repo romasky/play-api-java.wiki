@@ -21,8 +21,8 @@ socketTimeout=20000
 | `runMode` | `production` | Environment label (not yet parsed into `RunMode` enum) |
 | `configFilePropertiesPriority` | `1` | Priority of file values |
 | `systemVariablesPropertiesPriority` | `2` | Priority of `-D` system properties |
-| `connectionTimeout` | `20000` | ms — loaded but currently not applied to REST Assured specs |
-| `socketTimeout` | `20000` | ms — loaded but currently not applied |
+| `connectionTimeout` | `20000` | ms — applied per-request via `RestHandler`'s `RestAssuredConfig` (`http.connection.timeout`) |
+| `socketTimeout` | `20000` | ms — applied per-request via `RestHandler`'s `RestAssuredConfig` (`http.socket.timeout`); exceeding it raises `SocketTimeoutException: Read timed out` |
 
 ## PropertyHandler
 

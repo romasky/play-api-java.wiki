@@ -2,7 +2,7 @@
 
 **File:** `src/test/java/com/testFramework/core/RestHandler.java`
 
-The single HTTP client used by all step definition classes. Wraps REST Assured, sets `RestAssured.baseURI` from config, and records every request as an Allure `@Step` with a JSON attachment.
+The single HTTP client used by all step definition classes. Wraps REST Assured, applies the base URI and timeouts per-request, and records every request as an Allure `@Step` with a JSON attachment.
 
 ## Constructor
 
@@ -10,7 +10,18 @@ The single HTTP client used by all step definition classes. Wraps REST Assured, 
 public RestHandler()
 ```
 
-Reads `baseUrl` from `PropertyHandler.get("baseUrl")` and assigns it to `RestAssured.baseURI` (global REST Assured state). All subsequent requests use this base URI.
+Reads three values from `PropertyHandler` and stores them on the instance (no global REST Assured state):
+- `baseUrl` — applied per-request via `given().baseUri(baseUrl)` in `buildSpec()`.
+- `connectionTimeout` / `socketTimeout` (ms) — built once into a `RestAssuredConfig`:
+
+```java
+RestAssuredConfig.config().httpClient(
+    HttpClientConfig.httpClientConfig()
+        .setParam("http.connection.timeout", connectionTimeout)
+        .setParam("http.socket.timeout", socketTimeout));
+```
+
+The config is attached to every request in `buildSpec()` via `given().config(config)`. The Apache HttpClient parameter keys are used as string literals (`http.connection.timeout` / `http.socket.timeout`, i.e. `CoreConnectionPNames.CONNECTION_TIMEOUT` / `SO_TIMEOUT`) so no dependency on the Apache class being on the classpath.
 
 ## Public Methods
 
@@ -74,7 +85,7 @@ No body. Returns the full `Response` (DELETE responses may include a body).
 public Response head(String path)
 ```
 
-No custom headers supported. No Allure attachment (HEAD has no body).
+No custom headers supported. No Allure attachment (HEAD has no body). Goes through `buildSpec()`, so it carries the base URI and timeout config.
 
 ### OPTIONS
 
@@ -83,7 +94,7 @@ No custom headers supported. No Allure attachment (HEAD has no body).
 public Response options(String path)
 ```
 
-No custom headers supported.
+No custom headers supported. Goes through `buildSpec()` (base URI + timeout config).
 
 ### Static Helper
 
@@ -131,6 +142,7 @@ private static void attachResponse(Response r) {
 
 ## Important Notes
 
-- `RestAssured.baseURI` is a global static field. Constructing `RestHandler` has a global side effect. Safe for single-threaded sequential test execution.
-- `head()` and `options()` bypass `buildSpec()` — they cannot accept custom headers.
+- No global REST Assured state: base URI and timeouts are applied per-request in `buildSpec()`. Constructing `RestHandler` has no global side effect, which keeps requests self-contained.
+- `head()` and `options()` go through `buildSpec()` (so they get base URI + timeouts) but still accept no custom headers.
+- Timeouts come from `config.properties` (`connectionTimeout` / `socketTimeout`) and are actually enforced — a request that exceeds the socket timeout fails with `java.net.SocketTimeoutException: Read timed out`.
 - AspectJ weaver (`-javaagent:aspectjweaver`) must be active (configured in Surefire) for `@Step` annotations to appear in Allure reports.

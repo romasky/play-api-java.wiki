@@ -22,17 +22,18 @@ Automated API test framework for [play-qa.com](https://www.play-qa.com), built o
 | Health | `GET /api/v1/health` | 3 |
 | Auth / Login | `POST /api/v1/login` | 11 |
 | Create User | `POST /api/v1/users/create` | 28 |
-| Get User | `GET /api/v1/users/get/{id}` | 4 |
-| List Users | `GET /api/v1/users/list` | 5 |
+| Get User | `GET /api/v1/users/get/{id}` | 5 |
+| List Users | `GET /api/v1/users/list` | 12 |
 | User Exists | `HEAD/GET /api/v1/users/exists/{id}` | 6 |
 | Update User | `PUT /api/v1/users/update/{id}` | 7 |
 | Patch User | `PATCH /api/v1/users/patch/{id}` | 7 |
 | Delete User | `DELETE /api/v1/users/delete/{id}` | 6 |
 | Logout | `POST /api/v1/users/logout/{id}` | 7 |
+| Token Security | mutating user endpoints (PUT/PATCH/DELETE/logout) | 12 |
 | Mail | `POST/GET/DELETE /api/v1/mail/...` | 38 |
 | Options | `OPTIONS /api/v1/users/options` | 2 |
 
-**Total: ~124 scenarios**
+**Total: 152 scenarios** (full `mvn test`: 152 run, 0 failures)
 
 ## Quick Start
 
@@ -63,10 +64,10 @@ open target/site/allure-maven-plugin/index.html
 - [[Configuration]] — config.properties, PropertyHandler, priority system
 - [[Core-RestHandler]] — HTTP client, all methods, Allure integration
 - [[Core-Generator]] — random test data generation
-- [[Core-TempMailHandler]] — temporary mailbox polling
 - [[ScenarioContext]] — global/local variable scoping
 - [[Step-Definitions]] — all Cucumber steps reference
 - [[Models]] — all Request/Response DTOs
 - [[API-Endpoints]] — ApiPaths constants and methods
 - [[Feature-Files]] — all feature files and scenario index
+- [[Token-Security]] — auth-bypass / IDOR guards + verdict on the "empty Bearer" report
 - [[CI-CD]] — GitHub Actions workflow

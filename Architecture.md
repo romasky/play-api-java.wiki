@@ -42,12 +42,10 @@ Step classes also use:
 │                  Generator                          │
 │  Static random test data — email, username, etc.    │
 └─────────────────────────────────────────────────────┘
-
-┌─────────────────────────────────────────────────────┐
-│              TempMailHandler                        │
-│  createMailbox / waitForMessage / getFullMessage    │
-└─────────────────────────────────────────────────────┘
 ```
+
+> Temp-mail flows go through `MailSteps` → `RestHandler` like every other domain;
+> there is no separate mail client class.
 
 ## Execution Flow
 
@@ -98,7 +96,6 @@ src/test/java/com/testFramework/
 │   ├── PropertyHandler.java            ← config.properties reader
 │   ├── RestHandler.java                ← HTTP client wrapper
 │   ├── Generator.java                  ← random test data
-│   ├── TempMailHandler.java            ← mail API client
 │   └── RunMode.java                    ← PROD/DEV enum
 ├── play_qa_api/
 │   ├── ApiPaths.java                   ← endpoint path constants
