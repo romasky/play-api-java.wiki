@@ -80,9 +80,9 @@ Variables are passed between steps via two static maps (`global` / `local`). Thi
 All `*Req` classes use `@JsonInclude(NON_NULL)`. Combined with Lombok `@Builder`, this allows partial request construction: `CreateUserReq.builder().email(x).build()` serializes as `{"email":"x"}` — no other keys. No separate `PatchUserReq` class needed.
 
 ### Rate-limit pacing via `@Before` hooks
-Server-side rate limits (Nginx: 30 req/min for `/users/create`; Go: 5 req/min for `/login`) are handled by scoped `@Before` hooks that sleep before each tagged scenario:
-- `@Before("@Users")` → 2 second sleep
-- `@Before("@Login")` → 13 second sleep
+Server-side rate limits (Nginx: 30 req/min for `/users/create`; Go: 5 req/min for `/login`) are handled by scoped `@Before` hooks (in `AccountsSteps`) that key off Allure suite/subSuite labels and sleep before each matching scenario:
+- `@Before("@allure.label.suite:User_Management")` → 2 second sleep
+- `@Before("@allure.label.subSuite:Login")` → 13 second sleep
 
 ### AspectJ + Allure `@Step`
 Every `RestHandler` method is annotated with `@Step`. AspectJ load-time weaving intercepts these at runtime and records them as nested steps in the Allure report. **Important:** `Allure.parameter()` must not be called from within a nested `@Step` context — `allure-cucumber7-jvm` creates an unmodifiable parameter list at the test-case level, causing `UnsupportedOperationException`.

@@ -60,8 +60,8 @@ All step classes live in `com.testFramework.steps.play_qa_api`. Each class holds
 ### Rate-Limit Hooks
 
 ```java
-@Before("@Users")   // 2s sleep before every @Users scenario
-@Before("@Login")   // 13s sleep before every @Login scenario
+@Before("@allure.label.suite:User_Management")  // 2s sleep before each User_Management scenario
+@Before("@allure.label.subSuite:Login")         // 13s sleep before each Login scenario
 ```
 
 ### Login

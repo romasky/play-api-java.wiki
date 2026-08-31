@@ -6,32 +6,69 @@ Active filter: `@Run and not @Ignore and not @Bug and not @NotImplemented`
 
 ## Tag Taxonomy
 
+Tags fall into two groups: **functional** tags (control what runs and how it's categorized)
+and **Allure label** tags (drive the report's Behaviors/Suites tree). Note the syntax is a
+colon (`@allure.label.epic:...`), not `=`.
+
+### Functional tags
+
 | Tag | Meaning |
 |---|---|
-| `@AllTests` | Every scenario — use to run everything |
-| `@Run` | Included in default test run |
-| `@Smoke` | Critical path — minimum viable test set |
+| `@Run` | Included in the default test run (the filter requires it) |
+| `@Smoke` | Critical path — minimum viable smoke set |
+| `@Positive` | Happy-path scenario |
+| `@Negative` | Error / validation / rejection scenario |
+| `@Flow` | End-to-end flow spanning multiple calls |
 | `@Ignore` | Excluded — temporary skip |
-| `@Bug` | Excluded — known failing, tied to a defect |
+| `@Bug` | Excluded — reproduces a known defect (kept out of the green run) |
 | `@NotImplemented` | Excluded — scenario written, steps not yet created |
-| `@Health` | Health check feature group |
-| `@Auth` / `@Login` | Authentication features (triggers 13s rate-limit pause) |
-| `@Users` | User CRUD features (triggers 2s rate-limit pause) |
-| `@CreateUser` / `@GetUser` / `@ListUsers` | Endpoint-level groups |
-| `@UserExists` / `@UpdateUser` / `@PatchUser` | Endpoint-level groups |
-| `@DeleteUser` / `@Logout` | Endpoint-level groups |
-| `@CRUD` | Data-mutating endpoint marker |
-| `@Mail` | Mail API features |
-| `@Options` | OPTIONS endpoint |
-| `@allure.label.feature:X` | Allure feature grouping (note: colon, not `=`) |
-| `@allure.label.story:X` | Allure story grouping |
-| `@allure.label.severity:critical` | Allure severity marker |
+
+> `@Ignore`, `@Bug`, `@NotImplemented` are defined by the filter but **not currently used**
+> by any scenario (all suites are green). They exist so a failing/pending scenario can be
+> parked without breaking CI.
+
+**Default filter** (from `RunnerForTest` / `junit-platform.properties`):
+```
+@Run and not @Ignore and not @Bug and not @NotImplemented
+```
+
+### Allure label tags
+
+| Tag | Meaning |
+|---|---|
+| `@allure.label.epic:X` | Top-level Behaviors grouping (`System`, `Authentication`, `User_Lifecycle`, `Mail_Service`) |
+| `@allure.label.suite:X` | Suites grouping (`Health_Check`, `Authentication`, `User_Management`, `Mail_Service`) |
+| `@allure.label.subSuite:X` | Per-feature sub-suite (e.g. `Login`, `Create_User`, `Token_Security`, `Mailbox_Create`) |
+| `@allure.label.story:X` | Story per scenario: `Positive_Scenario`, `Negative_Scenario`, `End_to_End_Flow` |
+| `@allure.label.severity:critical` | Severity marker (used on smoke/critical scenarios) |
+
+### Rate-limit pacing (driven by labels)
+
+`@Before` hooks in `AccountsSteps` key off Allure **suite/subSuite** labels to stay within
+the server's nginx/Go rate limits:
+
+| Label on the Feature line | Pause before each scenario |
+|---|---|
+| `@allure.label.suite:User_Management` | 2 s |
+| `@allure.label.subSuite:Login` | 13 s (Go LoginRateLimiter: 5 r/min) |
+
+New scenarios inherit the pause automatically by carrying the matching Feature-level label.
+
+### Epic → Suite → SubSuite map
+
+| Epic | Suite | SubSuites |
+|---|---|---|
+| `System` | `Health_Check` | `Availability` |
+| `Authentication` | `Authentication` | `Login`, `Logout` |
+| `Authentication` | `User_Management` | `Token_Security` |
+| `User_Lifecycle` | `User_Management` | `Create_User`, `Get_User`, `List_Users`, `User_Exists`, `Update_User`, `Patch_User`, `Delete_User`, `Options` |
+| `Mail_Service` | `Mail_Service` | `Mailbox_Create`, `Mailbox_Get`, `Mailbox_Delete`, `Mail_Messages`, `Mail_Send` |
 
 ---
 
 ## HealthTests.feature
 
-**Feature tags:** `@AllTests @Health @allure.label.feature:Health @allure.label.story:Availability`
+**Feature tags:** `@allure.label.epic:System @allure.label.suite:Health_Check @allure.label.subSuite:Availability`
 **Scenarios: 3**
 
 | # | Tags | Description |
@@ -44,7 +81,7 @@ Active filter: `@Run and not @Ignore and not @Bug and not @NotImplemented`
 
 ## LoginTests.feature
 
-**Feature tags:** `@AllTests @Auth @Login @allure.label.feature:Auth @allure.label.story:Login`
+**Feature tags:** `@allure.label.epic:Authentication @allure.label.suite:Authentication @allure.label.subSuite:Login`
 **Scenarios: 11** (4 positive, 7 negative)
 
 | # | Tags | Description |
@@ -65,7 +102,7 @@ Active filter: `@Run and not @Ignore and not @Bug and not @NotImplemented`
 
 ## CreateUserTests.feature
 
-**Feature tags:** `@AllTests @Users @CreateUser @allure.label.feature:Users @allure.label.story:Create_User`
+**Feature tags:** `@allure.label.epic:User_Lifecycle @allure.label.suite:User_Management @allure.label.subSuite:Create_User`
 **Scenarios: 28** (13 positive incl. outlines, 15 negative)
 
 | # | Tags | Description |
@@ -100,7 +137,7 @@ Active filter: `@Run and not @Ignore and not @Bug and not @NotImplemented`
 
 ## GetUserTests.feature
 
-**Feature tags:** `@AllTests @Users @CRUD @GetUser @allure.label.feature:Users @allure.label.story:Get_User`
+**Feature tags:** `@allure.label.epic:User_Lifecycle @allure.label.suite:User_Management @allure.label.subSuite:Get_User`
 **Scenarios: 5**
 
 | # | Tags | Description |
@@ -114,7 +151,7 @@ Active filter: `@Run and not @Ignore and not @Bug and not @NotImplemented`
 
 ## ListUsersTests.feature
 
-**Feature tags:** `@AllTests @Users @CRUD @ListUsers @allure.label.feature:Users @allure.label.story:List_Users`
+**Feature tags:** `@allure.label.epic:User_Lifecycle @allure.label.suite:User_Management @allure.label.subSuite:List_Users`
 **Scenarios: 12** (5 positive, 7 negative/boundary)
 
 | # | Tags | Description |
@@ -130,7 +167,7 @@ Active filter: `@Run and not @Ignore and not @Bug and not @NotImplemented`
 
 ## UserExistsTests.feature
 
-**Feature tags:** `@AllTests @Users @CRUD @UserExists @allure.label.feature:Users @allure.label.story:User_Exists`
+**Feature tags:** `@allure.label.epic:User_Lifecycle @allure.label.suite:User_Management @allure.label.subSuite:User_Exists`
 **Scenarios: 6**
 
 | # | Tags | Description |
@@ -146,7 +183,7 @@ Active filter: `@Run and not @Ignore and not @Bug and not @NotImplemented`
 
 ## UpdateUserTests.feature
 
-**Feature tags:** `@AllTests @Users @CRUD @UpdateUser @allure.label.feature:Users @allure.label.story:Update_User`
+**Feature tags:** `@allure.label.epic:User_Lifecycle @allure.label.suite:User_Management @allure.label.subSuite:Update_User`
 **Scenarios: 7**
 
 | # | Tags | Description |
@@ -163,7 +200,7 @@ Active filter: `@Run and not @Ignore and not @Bug and not @NotImplemented`
 
 ## PatchUserTests.feature
 
-**Feature tags:** `@AllTests @Users @CRUD @PatchUser @allure.label.feature:Users @allure.label.story:Patch_User`
+**Feature tags:** `@allure.label.epic:User_Lifecycle @allure.label.suite:User_Management @allure.label.subSuite:Patch_User`
 **Scenarios: 7**
 
 | # | Tags | Description |
@@ -180,7 +217,7 @@ Active filter: `@Run and not @Ignore and not @Bug and not @NotImplemented`
 
 ## DeleteUserTests.feature
 
-**Feature tags:** `@AllTests @Users @CRUD @DeleteUser @allure.label.feature:Users @allure.label.story:Delete_User`
+**Feature tags:** `@allure.label.epic:User_Lifecycle @allure.label.suite:User_Management @allure.label.subSuite:Delete_User`
 **Scenarios: 6**
 
 | # | Tags | Description |
@@ -196,7 +233,7 @@ Active filter: `@Run and not @Ignore and not @Bug and not @NotImplemented`
 
 ## LogoutTests.feature
 
-**Feature tags:** `@AllTests @Users @CRUD @Logout @allure.label.feature:Auth @allure.label.story:Logout`
+**Feature tags:** `@allure.label.epic:Authentication @allure.label.suite:Authentication @allure.label.subSuite:Logout`
 **Scenarios: 7**
 
 | # | Tags | Description |
@@ -233,10 +270,15 @@ Guards auth-bypass and cross-account (IDOR) on the mutating user endpoints. See 
 
 ---
 
-## MailTests.feature
+## Mail feature files
 
-**Feature tags:** `@AllTests @Mail @allure.label.feature:Mail @allure.label.story:Mailbox`
-**Scenarios: 38**
+Mail is split across five files, all under epic `Mail_Service` / suite `Mail_Service`:
+`MailboxCreateTests` (`subSuite:Mailbox_Create`), `MailboxGetTests` (`Mailbox_Get`),
+`MailboxDeleteTests` (`Mailbox_Delete`), `MailMessagesTests` (`Mail_Messages`),
+`MailSendTests` (`Mail_Send`).
+
+**Feature tags (per file):** `@allure.label.epic:Mail_Service @allure.label.suite:Mail_Service @allure.label.subSuite:<Mailbox_Create|Mailbox_Get|Mailbox_Delete|Mail_Messages|Mail_Send>`
+**Scenarios: 38 total**
 
 ### Create Mailbox (13)
 - Empty body → 201, all required fields present, token is UUID
@@ -288,7 +330,7 @@ Guards auth-bypass and cross-account (IDOR) on the mutating user endpoints. See 
 
 ## OptionsTests.feature
 
-**Feature tags:** `@AllTests @Options @allure.label.feature:Users @allure.label.story:Options`
+**Feature tags:** `@allure.label.epic:User_Lifecycle @allure.label.suite:User_Management @allure.label.subSuite:Options`
 **Scenarios: 2**
 
 | # | Tags | Description |

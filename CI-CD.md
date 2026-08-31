@@ -17,7 +17,7 @@ In GitHub → Actions → API Tests → Run workflow:
 
 | Input | Default | Example |
 |---|---|---|
-| `tags` | `@Run` | `@Smoke`, `@AllTests`, `@Mail` |
+| `tags` | `@Run` | `@Smoke`, `@Negative`, `@allure.label.suite:Mail_Service` |
 
 ## Permissions
 
