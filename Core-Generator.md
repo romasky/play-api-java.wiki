@@ -1,117 +1,46 @@
-# Core — Generator
+# Core: Generator
 
-**File:** `src/test/java/com/testFramework/core/Generator.java`
-
-Stateless utility class for random test data generation. All methods are `public static`. Uses `ThreadLocalRandom` — thread-safe, no contention, safe for parallel execution.
-
-## Character Pools
-
-| Constant | Characters |
-|---|---|
-| `LATIN` | `abcdefghijklmnopqrstuvwxyz` (lowercase only) |
-| `NUMERIC` | `0123456789` |
-| `SPECIAL` | `!@#$%^&*()_+-=[]{}|;:,.<>?` |
+`src/test/java/com/testFramework/core/Generator.java` holds static random-data helpers. All randomness comes from `ThreadLocalRandom`, and the methods return a fresh value on every call.
 
 ## Methods
 
-### Email
+| Method | Shape | Example |
+|---|---|---|
+| `latinString(int n)` | `n` × `[a-z]` | `qwhzkd` |
+| `numericString(int n)` | `n` × `[0-9]` | `40917` |
+| `alphanumericString(int n)` | `n` × `[a-z0-9]` | `k3x9a0` |
+| `email()` | `alphanumericString(10)` + `@play-qa.com` | `a1b2c3d4e5@play-qa.com` |
+| `username()` | `user_` + 8 × `[a-z0-9]` | `user_ab12cd34` |
+| `password()` | `Pass_` + 10 × `[a-z0-9]` + `!1` | `Pass_ab12cd34ef!1` |
+| `firstName()` | `Test` + 6 × `[a-z]` | `Testqwerty` |
+| `lastName()` | `User` + 6 × `[a-z]` | `Userasdfgh` |
+| `phoneNumber()` | `+1` + 10 digits | `+15551234567` |
+| `senderEmail()` | 8 × `[a-z0-9]` + `@example.com` | `ab12cd34@example.com` |
+| `messageSubject()` | `Subject ` + 6 × `[a-z0-9]` | `Subject ab12cd` |
+| `messageBody()` | `Body ` + 10 × `[a-z0-9]` | `Body ab12cd34ef` |
+| `invalidEmail()` | `notanemail_` + 4 × `[a-z0-9]` | `notanemail_ab12` |
+| `shortPassword()` | 4 × `[a-z0-9]` (below the 8-char minimum) | `ab12` |
+| `fakeMongoId()` | 24 digits | `123456789012345678901234` |
+| `fakeUuid()` | `00000000-0000-0000-0000-` + 12 digits | `00000000-0000-0000-0000-123456789012` |
+| `string(int n, boolean cyrillic, boolean latin, boolean numeric, boolean spaces, boolean special)` | `n` chars from the union of the selected pools | |
 
-```java
-Generator.email()
-// → "xf3ab7kq2m@play-qa.com"  (10 alphanumeric chars)
+`string(...)` pools are: Latin `a-z`, digits, specials `` !@#$%^&*()_+-=[]{}|;:,.<>? ``, a space, and the lowercase Cyrillic alphabet including `ё`. If no pool is selected, it falls back to Latin.
 
-Generator.email(String domain)
-// → "xf3ab7kq2m@example.com"
-```
+`Generator.uuid()` and `Generator.email(domain)` no longer exist. They were dead code and were deleted.
 
-### User Credentials
+## Who uses it
 
-```java
-Generator.username()
-// → "user_xf3ab7kq"  (prefix + 8 alphanumeric)
+- `CommonSteps`' "Generate … and save as" steps. Each saves one value into the context (see [[Step-Definitions]]).
+- `UserFixtures` builds random valid user bodies from `email()`, `username()`, `password()`, `firstName()` and `lastName()`.
+- `AccountsSteps` uses `alphanumericString(n)` for length-boundary steps (username, bio, firstName) and `phoneNumber()` for the full-user body.
 
-Generator.password()
-// → "Pass_xf3ab7kq2m!1"  (prefix + 10 alphanumeric + suffix)
-// Satisfies: uppercase, lowercase, digit, special char policies
-```
+## Tests
 
-### Names
+`core/GeneratorTest` checks the following:
 
-```java
-Generator.firstName()
-// → "Testabcdef"  ("Test" + 6 latin)
+- Every generated value matches the shape the API accepts.
+- Plain strings have the exact requested length.
+- `string(...)` draws only from the selected pools, combines them, and falls back to Latin.
+- The Cyrillic pool includes `ё`.
 
-Generator.lastName()
-// → "Userabcdef"  ("User" + 6 latin)
-```
-
-### Contact Data
-
-```java
-Generator.phoneNumber()
-// → "+11234567890"  ("+1" + 10 digits)
-
-Generator.senderEmail()
-// → "xf3ab7kq@example.com"  (8 alphanumeric + @example.com)
-```
-
-### Mail Content
-
-```java
-Generator.messageSubject()
-// → "Subject abc123"  ("Subject " + 6 alphanumeric)
-
-Generator.messageBody()
-// → "Body abc1234567"  ("Body " + 10 alphanumeric)
-```
-
-### Invalid / Boundary Data
-
-```java
-Generator.invalidEmail()
-// → "notanemail_abc1"  (no @ — fails email validation)
-
-Generator.shortPassword()
-// → "abc1"  (4 chars — fails minimum length validation)
-
-Generator.fakeMongoId()
-// → "482519384726483910572839"  (24 numeric digits)
-// Note: numeric-only, not proper hex — use for "ID does not exist" scenarios
-
-Generator.fakeUuid()
-// → "00000000-0000-0000-0000-482519384726"
-// Structurally valid UUID string but not version-4 compliant
-// Use for "resource does not exist" negative tests
-```
-
-### Generic Strings
-
-```java
-Generator.alphanumericString(int length)
-// → n chars from [a-z0-9]
-
-Generator.latinString(int length)
-// → n chars from [a-z]
-
-Generator.numericString(int length)
-// → n chars from [0-9]
-
-Generator.string(int length, boolean cyrillic, boolean latin,
-                 boolean numeric, boolean spaces, boolean special)
-// Builds a character pool from enabled sets, then picks randomly.
-// If all flags are false, falls back to LATIN pool.
-// Cyrillic pool: lowercase Russian alphabet (33 chars)
-```
-
-## Usage in Steps
-
-All `Generator` methods are called from `CommonSteps` and bound to Gherkin steps:
-
-```gherkin
-Given Generate email and save as "email"
-Given Generate password and save as "password"
-Given Generate fake mongo id and save as "userId"
-Given Generate string of length 31 and save as "longUsername"
-```
-
-The generated value is stored in `ScenarioContext` under the given key for use in subsequent steps.
+`RequestPinTest` normalizes these shapes (`<email>`, `<username>`, …) in its golden file, so changing a shape fails the request pin.

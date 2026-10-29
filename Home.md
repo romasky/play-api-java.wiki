@@ -1,73 +1,57 @@
 # play-api-java — API Test Framework
 
-Automated API test framework for [play-qa.com](https://www.play-qa.com), built on Java 17 + BDD stack.
+BDD API test framework for [play-qa.com](https://www.play-qa.com): Java 17, Cucumber 7 on the JUnit 5 Platform, Rest Assured, Jackson + Lombok DTOs, Allure reporting. All framework code lives in `src/test/java/com/testFramework`; scenarios live in `src/test/resources/tests/play_qa_api`.
 
-## Tech Stack
+**Latest Allure report:** https://romasky.github.io/play-api-java/latest/ (published by CI from `main`, see [[CI-CD]]).
 
-| Component | Library | Version |
-|---|---|---|
-| Language | Java | 17 |
-| BDD | Cucumber | 7.15.0 |
-| Test runner | JUnit Platform Suite | 5.10.2 |
-| HTTP client | REST Assured | 5.4.0 |
-| Serialization | Jackson | 2.17.0 |
-| Reporting (adapter) | Allure JVM | 2.29.1 |
-| Reporting (generator) | Allure Report | 3.8.0 |
-| Code generation | Lombok | 1.18.38 |
+Library and plugin versions are defined in `pom.xml` and change over time. This wiki deliberately does not repeat them.
 
-## Coverage
+## Coverage at a glance
+
+17 feature files, **152 executed scenarios** (Scenario Outline examples counted individually). Every scenario carries `@Run`. Per-file counts are on [[Feature-Files]].
 
 | Domain | Endpoints | Scenarios |
 |---|---|---|
 | Health | `GET /api/v1/health` | 3 |
-| Auth / Login | `POST /api/v1/login` | 11 |
-| Create User | `POST /api/v1/users/create` | 28 |
-| Get User | `GET /api/v1/users/get/{id}` | 5 |
-| List Users | `GET /api/v1/users/list` | 12 |
-| User Exists | `HEAD/GET /api/v1/users/exists/{id}` | 6 |
-| Update User | `PUT /api/v1/users/update/{id}` | 7 |
-| Patch User | `PATCH /api/v1/users/patch/{id}` | 7 |
-| Delete User | `DELETE /api/v1/users/delete/{id}` | 6 |
+| Login | `POST /api/v1/login` | 11 |
 | Logout | `POST /api/v1/users/logout/{id}` | 7 |
-| Token Security | mutating user endpoints (PUT/PATCH/DELETE/logout) | 12 |
-| Mail | `POST/GET/DELETE /api/v1/mail/...` | 38 |
+| Create user | `POST /api/v1/users/create` | 34 |
+| Get user | `GET /api/v1/users/get/{id}` | 6 |
+| List users | `GET /api/v1/users/list` | 12 |
+| User exists | `HEAD` / `GET /api/v1/users/exists/{id}` | 6 |
+| Update user | `PUT /api/v1/users/update/{id}` | 7 |
+| Patch user | `PATCH /api/v1/users/patch/{id}` | 7 |
+| Delete user | `DELETE /api/v1/users/delete/{id}` | 6 |
+| Token security | PUT / PATCH / DELETE / logout | 12 |
 | Options | `OPTIONS /api/v1/users/options` | 2 |
+| Mail | `/api/v1/mail/...` (5 feature files) | 39 |
 
-**Total: 152 scenarios** (full `mvn test`: 152 run, 0 failures)
+## Running tests
 
-## Quick Start
+| What | Command |
+|---|---|
+| Full live suite (calls play-qa.com) | `mvn test` |
+| One feature file | `mvn test -Dcucumber.features=classpath:tests/play_qa_api/LoginTests.feature` |
+| Check step bindings, no HTTP calls | `mvn test -Dcucumber.execution.dry-run=true` (expect `Tests run: 152`) |
+| Another environment | `mvn test -DbaseUrl=https://staging.example.com` |
+| Allure report, local | `mvn allure:serve`, or `mvn allure:report` and then open `target/site/allure-maven-plugin/index.html` |
+| Offline quality gates | `mvn -Pquality verify` and `tools/dryer/dryer-gate.sh` (see [[Quality-Gates]]) |
 
-```bash
-# Run all active tests
-mvn test
+> **Trap: `-Dcucumber.filter.tags` does nothing.** `RunnerForTest` sets `cucumber.filter.tags` through `@ConfigurationParameter`, and that setting overrides the system property. The filter is always `@Run and not @Ignore and not @Bug and not @NotImplemented`. To narrow a run, use `-Dcucumber.features=...`. The `tags` input of the CI workflow has no effect for the same reason (see [[CI-CD]]).
 
-# Run specific tag
-mvn test -Dcucumber.filter.tags="@Smoke"
+The live suite is slow on purpose. Rate-limit hooks pause **2 s** before every `User_Management` suite scenario and **13 s** before every `Login` sub-suite scenario (see [[Architecture]]).
 
-# Override base URL
-mvn test -DbaseUrl=https://staging.play-qa.com
+## Pages
 
-# Generate Allure report
-mvn allure:report
-open target/site/allure-maven-plugin/index.html
-```
-
-## Default Tag Filter
-
-```
-@Run and not @Ignore and not @Bug and not @NotImplemented
-```
-
-## Wiki Pages
-
-- [[Architecture]] — layers, execution flow, design decisions
-- [[Configuration]] — config.properties, PropertyHandler, priority system
-- [[Core-RestHandler]] — HTTP client, all methods, Allure integration
-- [[Core-Generator]] — random test data generation
-- [[ScenarioContext]] — global/local variable scoping
-- [[Step-Definitions]] — all Cucumber steps reference
-- [[Models]] — all Request/Response DTOs
-- [[API-Endpoints]] — ApiPaths constants and methods
-- [[Feature-Files]] — all feature files and scenario index
-- [[Token-Security]] — auth-bypass / IDOR guards + verdict on the "empty Bearer" report
-- [[CI-CD]] — GitHub Actions workflow
+- [[Architecture]]: layers, execution flow, design decisions, rate-limit hooks
+- [[Configuration]]: `config.properties`, `PropertyHandler` priority, Cucumber settings
+- [[Core-RestHandler]]: the HTTP wrapper, the header-pair contract, Allure steps and attachments
+- [[Core-Generator]]: random test data
+- [[ScenarioContext]]: context variables, `_g` / `_l` scopes, `BaseSteps` helpers
+- [[Step-Definitions]]: every step expression, grouped by class
+- [[Models]]: request and response DTOs, `UserFixtures`
+- [[API-Endpoints]]: `ApiPaths`, auth, error codes
+- [[Feature-Files]]: tags, every feature file and its scenarios
+- [[Token-Security]]: auth-bypass and cross-account guards
+- [[CI-CD]]: GitHub Actions workflows and Allure on GitHub Pages
+- [[Quality-Gates]]: ub-mode gates (CRAP, CPD, PIT, Dryer), pins, offline unit tests, Claude Code agents

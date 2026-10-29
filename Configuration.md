@@ -2,11 +2,10 @@
 
 ## config.properties
 
-**Location:** `src/test/resources/config.properties`
+`src/test/resources/config.properties`:
 
 ```properties
 baseUrl=https://www.play-qa.com
-runMode=production
 
 configFilePropertiesPriority=1
 systemVariablesPropertiesPriority=2
@@ -15,74 +14,77 @@ connectionTimeout=20000
 socketTimeout=20000
 ```
 
-| Key | Default | Description |
+| Key | Default | Used by |
 |---|---|---|
-| `baseUrl` | `https://www.play-qa.com` | Base URL for all API requests |
-| `runMode` | `production` | Environment label (not yet parsed into `RunMode` enum) |
-| `configFilePropertiesPriority` | `1` | Priority of file values |
-| `systemVariablesPropertiesPriority` | `2` | Priority of `-D` system properties |
-| `connectionTimeout` | `20000` | ms — applied per-request via `RestHandler`'s `RestAssuredConfig` (`http.connection.timeout`) |
-| `socketTimeout` | `20000` | ms — applied per-request via `RestHandler`'s `RestAssuredConfig` (`http.socket.timeout`); exceeding it raises `SocketTimeoutException: Read timed out` |
+| `baseUrl` | `https://www.play-qa.com` | `RestHandler` base URI for every request |
+| `configFilePropertiesPriority` | `1` | `PropertyHandler` priority of the file |
+| `systemVariablesPropertiesPriority` | `2` | `PropertyHandler` priority of `-D` system properties |
+| `connectionTimeout` | `20000` (ms) | `RestHandler` → Apache HttpClient `http.connection.timeout` |
+| `socketTimeout` | `20000` (ms) | `RestHandler` → `http.socket.timeout`. When it is exceeded, the request fails with `SocketTimeoutException: Read timed out` |
+
+There is no `runMode` key and no `RunMode` enum any more. Both were removed as dead code.
 
 ## PropertyHandler
 
-**File:** `src/test/java/com/testFramework/core/PropertyHandler.java`
-
-Centralized configuration resolver. Loads `config.properties` once at class-load time via a `static` initializer block. Fails fast with `RuntimeException` if the file is missing.
-
-### Priority System
-
-Two numeric priority constants control which source wins when a key exists in both:
-
-```
-systemVariablesPropertiesPriority=2  (higher = wins)
-configFilePropertiesPriority=1
-```
-
-With defaults (2 > 1): **system property wins over file**.
-
-```bash
-# This overrides baseUrl from config.properties at runtime:
-mvn test -DbaseUrl=https://staging.play-qa.com
-```
-
-To make the file always win (lock config in CI), set `configFilePropertiesPriority=3`.
-
-### Usage
+`core/PropertyHandler.java`. On class load, a static block reads `src/test/resources/config.properties` from the **working directory**, so run Maven from the project root. If the file is missing it throws `RuntimeException("Failed to load config.properties")`.
 
 ```java
-// Static convenience method — used everywhere
 String baseUrl = PropertyHandler.get("baseUrl");
 ```
 
-`get(key)` creates a new `PropertyHandler` instance and calls `getProperty(key)`. The `props` map is `static final`, so all instances share the same loaded data. Throws `IllegalArgumentException` if the key is not found in either source.
+`get(key)` delegates to `resolve(Properties file, String key)`:
 
-## cucumber.properties
+- The source with the **higher** priority number wins, and the other one is the fallback. If the priorities are equal, the file wins.
+- Missing priority keys default to system = 2, file = 1.
+- A key found in neither source throws `IllegalArgumentException("Property '<key>' not found in config.properties or system properties")`.
 
-**Location:** `src/test/resources/cucumber.properties`
+With the shipped values, a `-D` property overrides the file:
 
-```properties
-cucumber.publish.quiet=true
+```bash
+mvn test -DbaseUrl=https://staging.example.com
 ```
 
-Suppresses the Cucumber "share results" publication banner after each run.
+To make the file always win, set `configFilePropertiesPriority` higher than `systemVariablesPropertiesPriority`.
 
-## RunMode enum
+`RestHandler` reads `baseUrl` and the timeouts **in its constructor**. Each step class creates its own `RestHandler`, so a changed `baseUrl` system property applies to every handler created afterwards. The offline tests use this through `support/LocalBaseUrlServer` (see [[Quality-Gates]]).
 
-**File:** `src/test/java/com/testFramework/core/RunMode.java`
+## Cucumber settings
 
-```java
-public enum RunMode { PROD, DEV }
-```
+`RunnerForTest`'s `@ConfigurationParameter`s are what actually apply:
 
-Exists as a typed placeholder for future environment-conditional logic. The `runMode=production` value in config.properties is not currently parsed into this enum.
+| Key | Value |
+|---|---|
+| `cucumber.glue` | `com.testFramework.steps` |
+| `cucumber.plugin` | `pretty`, `io.qameta.allure.cucumber7jvm.AllureCucumber7Jvm`, `json:target/cucumber-reports/CucumberTests.json`, `junit:target/cucumber-reports/CucumberTests.xml`, `html:target/cucumber-reports/index.html` |
+| `cucumber.filter.tags` | `@Run and not @Ignore and not @Bug and not @NotImplemented` |
+| `cucumber.monochrome` | `true` |
 
-## Environment Override (CI)
+`src/test/resources/junit-platform.properties` repeats the same glue, plugin, tag filter and monochrome values. `src/test/resources/cucumber.properties` repeats them and also sets `cucumber.publish.quiet=true` (no "publish your results" banner).
 
-The workflow passes `baseUrl` as a GitHub Actions variable:
+### What you can and cannot override from the command line
 
-```yaml
-mvn test -DbaseUrl="${{ vars.BASE_URL || 'https://www.play-qa.com' }}"
-```
+| Property | Effect |
+|---|---|
+| `-Dcucumber.features=classpath:tests/play_qa_api/X.feature` | Works. Runs one feature file. |
+| `-Dcucumber.execution.dry-run=true` | Works. Matches every step to glue without executing it. The run reports `Tests run: 152`. |
+| `-Dcucumber.filter.tags=...` | **No effect.** The `@ConfigurationParameter` on `RunnerForTest` overrides it. |
+| `-DbaseUrl=...`, `-DconnectionTimeout=...`, `-DsocketTimeout=...` | Works, through `PropertyHandler`. |
 
-Set `BASE_URL` as a repository variable in **Settings → Secrets and variables → Actions → Variables** to override the target environment without modifying `config.properties`.
+Do not add `cucumber.features` to `junit-platform.properties`. The Cucumber engine then ignores discovery selectors, so every unit-test and PIT launch would run the live suite.
+
+## Allure
+
+- `allure.results.directory` is `target/allure-results` for `mvn test` (Surefire system property). Under `-Pquality` it is `target/allure-results-unit`, so unit-test runs never mix into the live report.
+- `src/test/resources/categories.json` defines three failure categories. It is copied into `target/allure-results` during the `test` phase. A result goes to the **first** category that matches, so the specific one comes first and the catch-all last:
+
+| # | Category | Statuses | Message regex (abridged) |
+|---|---|---|---|
+| 1 | Network & Connectivity Issues | broken, failed | `Connection…refused`, `SocketTimeout`, `ConnectException`, `UnknownHost`, `Read timed out`, `429`, `RATE_LIMIT_EXCEEDED` |
+| 2 | API Defects | failed | `AssertionError`, `expected…but was`, `Expected`, `should`, `mismatch` |
+| 3 | Test Infrastructure Errors | broken | anything |
+
+- The report generator and its version are set on the `allure-maven` plugin in `pom.xml`.
+
+## CI override
+
+`.github/workflows/test.yml` passes `-DbaseUrl="${{ vars.BASE_URL || 'https://www.play-qa.com' }}"`. To point CI at another environment, set the repository variable `BASE_URL` under **Settings → Secrets and variables → Actions → Variables**.

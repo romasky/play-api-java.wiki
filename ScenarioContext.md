@@ -1,83 +1,92 @@
-# ScenarioContext
+# ScenarioContext and BaseSteps
 
-**File:** `src/test/java/com/testFramework/steps/play_qa_api/ScenarioContext.java`
+Steps pass data to each other through named **context variables**. The store is `ScenarioContext`, and step classes reach it only through `BaseSteps`.
 
-Static variable store used to pass data between Cucumber steps within and across scenarios.
+## ScenarioContext
 
-## Structure
+`steps/play_qa_api/ScenarioContext.java`. It holds three static fields:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `scenarioName` | `String` | Name of the running scenario. Set by `CommonSteps.before` (the single untagged `@Before`) |
+| `global` | `Map<String,Object>` | Shared by all scenarios in the JVM run |
+| `local` | `Map<String, Map<String,Object>>` | One map per **scenario name** |
+
+Neither map is cleared during a live run. Local variables are kept apart by scenario name.
+
+## Scope suffixes: `BaseSteps.ContextKey`
+
+The suffix is parsed once by `ContextKey.parse(key)` and stripped from the stored name:
+
+| Key in Gherkin | Stored as | Scope |
+|---|---|---|
+| `token_g` | `token` | global |
+| `token_l` | `token` | current scenario |
+| `token` | `token` | current scenario |
+
+**Reading:**
+- A `_g` key reads **global only**.
+- A `_l` key or a key without a suffix reads the **current scenario first, then falls back to global**.
+
+```gherkin
+Given Generate email and save as "email_g"      # global: visible in later scenarios as "email_g" or "email"
+When  Create minimal user and save response as "resp"   # scenario-local
+```
+
+## Missing variable → the key itself
+
+`get(key)` returns the **literal key** when no value is stored (a stored `null` counts as missing). That is why one step can take either a variable name or a literal:
+
+```gherkin
+When Get user by id "userId" and save response as "getResp"                     # userId resolved from context
+When Get user by id "000000000000000000000000" and save response as "getResp"   # not a variable → sent as is
+```
+
+A side effect is that a **typo in a variable name is sent as a literal** and does not fail. Steps that need a stored object use `required(...)` / `response(...)`, and those fail loudly.
+
+## BaseSteps helpers
+
+`steps/play_qa_api/BaseSteps.java` is a plain class with no Cucumber annotations, because Cucumber 7 forbids step-class inheritance. Every step class holds `private final BaseSteps ctx = new BaseSteps();`.
+
+| Helper | What it does |
+|---|---|
+| `save(String key, Object value)` | Stores under the parsed key in global or current-scenario scope |
+| `get(String key)` | Value, or the key itself when missing |
+| `get(String key, boolean failIfMissing)` | With `true`, fails with `Context variable '<name>' (global\|local) not found.` |
+| `str(String key)` | `String.valueOf(get(key))`. The usual way to resolve a Gherkin argument |
+| `required(String key, Class<T> type)` | Stored value cast to `type`. Fails when missing, throws `ClassCastException` naming both types when the type is wrong |
+| `response(String varName)` | `required(varName, Response.class)`: the raw Rest Assured response |
+| `convertAndSave(String rawVar, Class<T> type, String saveAs)` | `save(saveAs, response(rawVar).as(type))`. Backs every "Convert … to X and save as …" step |
+| `bearerAuth(String tokenVar)` | `RestHandler.authorization(RestHandler.bearerHeader(str(tokenVar)))`: an `Authorization: Bearer <token>` header pair |
+| `assertStatusCode(int expected, String varName)` | Asserts the status of the stored response. The failure message includes the body |
+| `static pause(String scope, long millis)` | Renames the current Allure hook to `pauseName(scope, millis)`, then sleeps. Used by the rate-limit hooks |
+| `static pauseName(String scope, long millis)` | `"Rate limit pause: <scope> (<seconds>s)"` |
+| `static renameCurrentHook(String name)` | Renames the running Allure fixture (hook) |
+
+Typical step body:
 
 ```java
-public class ScenarioContext {
-    public static final Map<String, Object> global = new HashMap<>();
-    public static final Map<String, Map<String, Object>> local  = new HashMap<>();
+@Then("Save field id from CreateUserResp {string} as {string}")
+public void saveIdFromCreateUserResp(String varName, String saveAs) {
+    ctx.save(saveAs, ctx.required(varName, CreateUserResp.class).getId());
 }
 ```
 
-Two static maps that persist for the entire JVM lifetime of a test run. No lifecycle hooks — maps are never cleared between scenarios.
+## Pitfalls
 
-## Scoping Rules
+- **Same scenario name means a shared local map.** The local scope is keyed by scenario name. Examples of a `Scenario Outline` whose title has no `<placeholder>` (for example "Create user with valid gender enum returns 201") all get the same name, so a later example can still see an earlier example's local variables. Overwrite what you read.
+- Some steps save fixed keys as a side effect. `Create minimal user and save response as {string}` also saves `generatedEmail` and `generatedPassword` (scenario-local).
+- The store is static and not thread-safe. The suite does not run scenarios in parallel.
 
-Variable scope is determined by the **key suffix** at write time:
+## Tests
 
-| Key ends with | Effective stored key | Storage |
-|---|---|---|
-| `_g` | key minus `_g` | `global` map |
-| `_l` | key minus `_l` | `local[scenarioName]` map |
-| anything else | key as-is | `local[scenarioName]` map |
+`BaseStepsTest` checks the context contract:
 
-## Read-Time Resolution (BaseSteps.get)
+- suffix parsing and the scope each suffix writes to;
+- global-only reads for `_g`, and the scenario-then-global fallback;
+- isolation between scenarios;
+- literal fallback, with `null` treated as missing;
+- failure messages of `required` / `response`;
+- `convertAndSave`, `bearerAuth`, `pause` and `pauseName`.
 
-For keys **without** `_g` suffix:
-1. Look in `local[scenarioName][cleanKey]`
-2. If not found → fall back to `global[cleanKey]`
-3. If not found and `failIfMissing=true` → `Assertions.fail()`
-4. If not found and `failIfMissing=false` → return the raw key string (passthrough)
-
-For keys **with** `_g` suffix:
-1. Look only in `global[cleanKey]`
-
-## Passthrough Behavior
-
-When `get(key)` cannot find a value and `failIfMissing=false`, it returns the key string itself. This allows literal Gherkin strings to pass through as-is:
-
-```gherkin
-Then Assert response body contains "true" in "response"
-# "true" has no context entry → resolves to the literal "true"
-```
-
-## Global Scope Usage
-
-The `_g` suffix enables cross-scenario data sharing. Primary use case — duplicate detection tests where the same email must be used in two consecutive create calls:
-
-```gherkin
-Given Generate email and save as "email_g"
-When Create user with email "email_g" username ...
-# second scenario or step:
-When Create user with email "email_g" username ...
-# → 409 DUPLICATE_USER
-```
-
-## Local Scope (default)
-
-Most steps save with no suffix or `_l` suffix — data is isolated per scenario name:
-
-```gherkin
-Given Generate email and save as "email"      # local to this scenario
-When Create user with email "email" ...
-Then Assert CreateUserResp "resp" has email "email"
-```
-
-## Implicit Convention: createMinimalUser
-
-The `createMinimalUser` step (`AccountsSteps`) saves two well-known keys as a side effect:
-
-```java
-ctx.save("generatedEmail", email);
-ctx.save("generatedPassword", password);
-```
-
-Any subsequent step referencing `"generatedEmail"` or `"generatedPassword"` depends on this implicit contract. The feature file must call `Create minimal user` before any login step that uses these keys.
-
-## Known Limitation
-
-`ScenarioContext.local` is keyed by `Scenario.getName()`. If two scenarios share the exact same name, their local maps collide. Scenario names should be unique within a feature file.
+Offline step tests use `support/StepContext` (`@ExtendWith(StepContext.class)`). It runs each test in scenario `"unit"` with an empty context and clears it afterwards.

@@ -1,148 +1,89 @@
-# Core — RestHandler
+# Core: RestHandler
 
-**File:** `src/test/java/com/testFramework/core/RestHandler.java`
+`src/test/java/com/testFramework/core/RestHandler.java` is the only class that sends HTTP. It is a thin Rest Assured wrapper with one method per verb.
 
-The single HTTP client used by all step definition classes. Wraps REST Assured, applies the base URI and timeouts per-request, and records every request as an Allure `@Step` with a JSON attachment.
-
-## Constructor
+## Construction
 
 ```java
-public RestHandler()
+private final RestHandler rest = new RestHandler();
 ```
 
-Reads three values from `PropertyHandler` and stores them on the instance (no global REST Assured state):
-- `baseUrl` — applied per-request via `given().baseUri(baseUrl)` in `buildSpec()`.
-- `connectionTimeout` / `socketTimeout` (ms) — built once into a `RestAssuredConfig`:
+The constructor reads `baseUrl`, `connectionTimeout` and `socketTimeout` through `PropertyHandler` (see [[Configuration]]) and builds a `RestAssuredConfig` with the Apache HttpClient params `http.connection.timeout` and `http.socket.timeout`. Every request starts as `given().config(config).baseUri(baseUrl)` and then gets the headers.
+
+## Methods
+
+Each verb is one line that returns `attachResponse(spec.<verb>(path))`, except `head`.
+
+| Method | `@Step` name | Notes |
+|---|---|---|
+| `post(String path, Object body, String... headers)` | `POST {path}` | `Content-Type: application/json`. A `null` body is not set |
+| `postNoBody(String path, String... headers)` | `POST {path} (no body)` | No body, no JSON content type. Used for logout |
+| `get(String path, String... headers)` | `GET {path}` | |
+| `get(String path, Map<String,String> queryParams, String... headers)` | `GET {path}` | Query parameters, e.g. `page` / `per_page` |
+| `put(String path, Object body, String... headers)` | `PUT {path}` | JSON body |
+| `patch(String path, Object body, String... headers)` | `PATCH {path}` | JSON body |
+| `delete(String path, String... headers)` | `DELETE {path}` | |
+| `head(String path)` | `HEAD {path}` | **Not attached**: a HEAD response has no body |
+| `options(String path)` | `OPTIONS {path}` | |
+
+`head` and `options` take no headers.
+
+### Query parameters are a `Map`
+Pagination is sent as **query parameters**:
 
 ```java
-RestAssuredConfig.config().httpClient(
-    HttpClientConfig.httpClientConfig()
-        .setParam("http.connection.timeout", connectionTimeout)
-        .setParam("http.socket.timeout", socketTimeout));
+Map<String, String> query = new LinkedHashMap<>();
+query.put("page", ctx.str(pageVar));
+query.put("per_page", ctx.str(perPageVar));
+ctx.save(varName, rest.get(ApiPaths.USERS_LIST, query));
 ```
 
-The config is attached to every request in `buildSpec()` via `given().config(config)`. The Apache HttpClient parameter keys are used as string literals (`http.connection.timeout` / `http.socket.timeout`, i.e. `CoreConnectionPNames.CONNECTION_TIMEOUT` / `SO_TIMEOUT`) so no dependency on the Apache class being on the classpath.
+The parameter is a `Map` on purpose, so it can never bind to the `String...` headers of the other `get` overload. An earlier array-based signature did exactly that and sent pagination as headers.
 
-## Public Methods
+### Headers are name/value pairs
+`String... headers` is a flat `{name, value, name, value, …}` array. An **odd** number of elements throws:
 
-### POST
+```
+IllegalArgumentException: Expected name-value pairs but got 1 element(s): [Authorization]
+```
+
+A dropped `Authorization` header would make a "no auth → 401" test pass for the wrong reason. This guard prevents that.
+
+## Authorization helpers
+
+| Member | Returns |
+|---|---|
+| `RestHandler.AUTHORIZATION` | `"Authorization"` |
+| `RestHandler.authorization(String headerValue)` | `{"Authorization", headerValue}`. The value is sent **verbatim** |
+| `RestHandler.bearerHeader(String token)` | `"Bearer " + token`, unless the token already starts with exactly `"Bearer "` |
+
+Step classes usually call `BaseSteps.bearerAuth(tokenVar)`, which resolves the token variable from the context and returns `authorization(bearerHeader(token))`:
 
 ```java
-@Step("POST {path}")
-public Response post(String path, Object body, String... headers)
+sendPatch(idVar, varName, body, ctx.bearerAuth(tokenVar));            // Authorization: Bearer <token>
+sendPatch(idVar, varName, body, RestHandler.authorization(rawHeader)); // raw value, e.g. "Bearer " or "Basic …"
+sendPatch(idVar, varName, body);                                       // no Authorization header at all
 ```
 
-Sends a JSON POST request. `body` is serialized by Jackson. If `body` is `null` or an empty string, no body is sent. `headers` is a flat key-value varargs array.
+The raw form is what the [[Token-Security]] scenarios use.
 
-```java
-@Step("POST {path} (no body)")
-public Response postNoBody(String path, String... headers)
-```
+## Allure integration
 
-POST with no body and no `Content-Type`. Used for logout and similar signal-only endpoints.
+- Every public verb has `@Step("<VERB> {path}")`. The steps appear in the report only because Surefire loads the **AspectJ weaver** as `-javaagent` (both in the default build and under `-Pquality`). `RestHandlerTest.verbsAreRecordedAsAllureSteps` verifies that weaving happens.
+- `attachResponse` adds the pretty-printed body as an attachment named `Response <status>` (`application/json`) to the current step. A blank body (for example a `204`) is not attached.
 
-### GET
+## Behaviour that RestHandlerTest checks offline
 
-```java
-@Step("GET {path}")
-public Response get(String path, String... headers)
-```
+`core/RestHandlerTest` runs against a local JDK `HttpServer` and checks the following:
 
-Simple GET with optional headers.
-
-```java
-@Step("GET {path}")
-public Response get(String path, String[] queryParams, String... headers)
-```
-
-GET with query parameters. `queryParams` is a flat key-value array: `["page", "1", "per_page", "10"]`.
-
-### PUT / PATCH
-
-```java
-@Step("PUT {path}")
-public Response put(String path, Object body, String... headers)
-
-@Step("PATCH {path}")
-public Response patch(String path, Object body, String... headers)
-```
-
-Both send a JSON body. Body is mandatory (not null-guarded).
-
-### DELETE
-
-```java
-@Step("DELETE {path}")
-public Response delete(String path, String... headers)
-```
-
-No body. Returns the full `Response` (DELETE responses may include a body).
-
-### HEAD
-
-```java
-@Step("HEAD {path}")
-public Response head(String path)
-```
-
-No custom headers supported. No Allure attachment (HEAD has no body). Goes through `buildSpec()`, so it carries the base URI and timeout config.
-
-### OPTIONS
-
-```java
-@Step("OPTIONS {path}")
-public Response options(String path)
-```
-
-No custom headers supported. Goes through `buildSpec()` (base URI + timeout config).
-
-### Static Helper
-
-```java
-public static String bearerHeader(String token)
-```
-
-Guards against double-prefixing: if `token` already starts with `"Bearer "`, returns it unchanged; otherwise prepends `"Bearer "`.
-
-**Usage pattern in step classes:**
-
-```java
-rest.get(ApiPaths.usersGet(id),
-    "Authorization", RestHandler.bearerHeader(token));
-```
-
-## Headers Convention
-
-All methods accept headers as a flat varargs `String...` array treated as key-value pairs:
-
-```java
-// Correct — even number of strings
-rest.post(path, body, "Authorization", "Bearer xyz", "X-Custom", "value");
-
-// Edge case — odd count: last element silently ignored
-```
-
-## Allure Integration
-
-Every response (except HEAD) is processed by the private `attachResponse()` method:
-
-```java
-private static void attachResponse(Response r) {
-    int status = r.getStatusCode();
-    String body = r.getBody().asPrettyString();
-    if (!body.isBlank()) {
-        Allure.addAttachment("Response " + status, "application/json", body, ".json");
-    }
-}
-```
-
-- HTTP status is visible in the attachment name: `"Response 201"`, `"Response 401"`, etc.
-- Empty bodies (e.g., 204 No Content) are not attached — avoids clutter in the report.
-- `Allure.parameter()` is intentionally **not** called here — `allure-cucumber7-jvm` freezes the parameter list before nested `@Step` methods run, causing `UnsupportedOperationException`.
-
-## Important Notes
-
-- No global REST Assured state: base URI and timeouts are applied per-request in `buildSpec()`. Constructing `RestHandler` has no global side effect, which keeps requests self-contained.
-- `head()` and `options()` go through `buildSpec()` (so they get base URI + timeouts) but still accept no custom headers.
-- Timeouts come from `config.properties` (`connectionTimeout` / `socketTimeout`) and are actually enforced — a request that exceeds the socket timeout fails with `java.net.SocketTimeoutException: Read timed out`.
-- AspectJ weaver (`-javaagent:aspectjweaver`) must be active (configured in Surefire) for `@Step` annotations to appear in Allure reports.
+- Every verb returns the server response.
+- Every verb except HEAD attaches the response.
+- A blank body is not attached.
+- POST sends the JSON body and the headers.
+- A `null` body sends no body.
+- `postNoBody` sends no JSON content type.
+- `get` without headers sends no `Authorization`.
+- Query parameters are sent, with or without headers.
+- An empty `Authorization` value is sent as an empty header, not dropped.
+- An unpaired header is rejected before any request is sent.
+- `bearerHeader` only keeps an existing prefix when it is exactly `Bearer `.

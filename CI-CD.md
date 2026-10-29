@@ -1,136 +1,78 @@
 # CI/CD
 
-**File:** `.github/workflows/test.yml`
+There are two independent GitHub Actions workflows in `.github/workflows/`.
 
-## Triggers
+| Workflow | File | Calls the live API? | Purpose |
+|---|---|---|---|
+| API Tests — play-qa.com | `test.yml` | yes | live Cucumber suite, Allure report, GitHub Pages |
+| Quality Gates — ub-mode | `quality.yml` | no | offline unit tests, CRAP, CPD, PIT, Dryer |
+
+`quality.yml` has no `needs:` on the API job, so an outage of play-qa.com never blocks the quality gates.
+
+## test.yml: live suite and Allure report
+
+### Triggers
 
 | Event | Condition |
 |---|---|
-| `push` | branches: `main`, `develop` |
-| `pull_request` | target: `main` |
-| `schedule` | Daily at 08:00 UTC (`cron: '0 8 * * *'`) |
-| `workflow_dispatch` | Manual — accepts optional `tags` input |
+| `push` | `main`, `develop` |
+| `pull_request` | into `main` |
+| `schedule` | daily 08:00 UTC (`0 8 * * *`) |
+| `workflow_dispatch` | manual, with an optional `tags` input (default `@Run`) |
 
-## Manual Run (workflow_dispatch)
+> **The `tags` input has no effect.** The workflow runs `mvn test -Dcucumber.filter.tags="$TAG"`, but `RunnerForTest`'s `@ConfigurationParameter` overrides that property. Every run uses `@Run and not @Ignore and not @Bug and not @NotImplemented`, whatever you type (see [[Configuration]]).
 
-In GitHub → Actions → API Tests → Run workflow:
+### Permissions
 
-| Input | Default | Example |
+`contents: write` (push to `gh-pages`), `pages: write`, `id-token: write`.
+
+### Steps
+
+| # | Step | Details |
 |---|---|---|
-| `tags` | `@Run` | `@Smoke`, `@Negative`, `@allure.label.suite:Mail_Service` |
+| 1 | Checkout | `actions/checkout@v4` |
+| 2 | Java 17 | `actions/setup-java@v4`, Temurin, Maven cache |
+| 3 | Run tests | `mvn test -Dcucumber.filter.tags="$TAG" -DbaseUrl="${{ vars.BASE_URL \|\| 'https://www.play-qa.com' }}"` |
+| 4 | Generate Allure report | `mvn allure:report` → `target/site/allure-maven-plugin/` (`if: always()`) |
+| 5 | Upload raw Allure results | artifact `allure-results-<run_number>` from `target/allure-results`, kept 30 days |
+| 6 | Upload Cucumber reports | artifact `cucumber-report-<run_number>` from `target/cucumber-reports` (JSON, JUnit XML, HTML), kept 30 days |
+| 7 | Prepare report for Pages | `main` only: copies the report into `/tmp/gh-pages/<run_number>/` and `/tmp/gh-pages/latest/` |
+| 8 | Deploy to GitHub Pages | `main` only: `peaceiris/actions-gh-pages@v3`, branch `gh-pages`, `keep_files: true` |
 
-## Permissions
+Steps 4–8 run even when tests fail (`always()`).
 
-```yaml
-permissions:
-  contents: write   # needed to push to gh-pages branch
-  pages: write
-  id-token: write
-```
+### Allure report
 
-## Job Steps
+- During `mvn test`, `allure-cucumber7-jvm` writes raw results to `target/allure-results`, and `categories.json` is copied there in the same phase.
+- `mvn allure:report` runs the **allure-maven** plugin, which downloads and runs the **Allure 3** report generator to build the HTML. The adapter, plugin and report-generator versions are set in `pom.xml` and are being upgraded, so see `pom.xml` for the current values.
+- Published URLs, from `main` only:
+  - Latest: **https://romasky.github.io/play-api-java/latest/**
+  - Per run: `https://romasky.github.io/play-api-java/<run_number>/`
+- Locally: `mvn allure:serve`, or `mvn allure:report` and then open `target/site/allure-maven-plugin/index.html`.
 
-### 1. Checkout
-```yaml
-uses: actions/checkout@v4
-```
-
-### 2. Set up Java 17
-```yaml
-uses: actions/setup-java@v4
-with:
-  java-version: '17'
-  distribution: 'temurin'
-  cache: maven        # caches ~/.m2 between runs
-```
-
-### 3. Run tests
-```bash
-TAG="${{ github.event.inputs.tags || '@Run' }}"
-mvn test -Dcucumber.filter.tags="$TAG" -DbaseUrl="${{ vars.BASE_URL || 'https://www.play-qa.com' }}"
-```
-
-- `vars.BASE_URL` — optional repository variable to override the target environment
-- If not set, defaults to `https://www.play-qa.com`
-
-### 4. Generate Allure report
-```bash
-mvn allure:report
-# Output: target/site/allure-maven-plugin/index.html
-```
-Runs `if: always()` — executes even if tests failed.
-
-Uses `allure-maven 3.0.1` which automatically downloads and runs **Allure Report 3.8.0** CLI to generate the HTML report. The JVM adapter (`allure-cucumber7-jvm 2.29.1`) writes raw results during `mvn test`; the report generator is a separate step.
-
-### 5. Upload Allure results (raw)
-```yaml
-uses: actions/upload-artifact@v4
-name: allure-results-${{ github.run_number }}
-path: target/allure-results
-retention-days: 30
-```
-
-Raw JSON results — can be downloaded and merged with historical data via Allure CLI locally.
-
-### 6. Upload Cucumber HTML report
-```yaml
-uses: actions/upload-artifact@v4
-name: cucumber-report-${{ github.run_number }}
-path: target/cucumber-reports
-retention-days: 30
-```
-
-Contains: `CucumberTests.json`, `CucumberTests.xml`, `index.html`
-
-### 7. Deploy Allure report to GitHub Pages
-```yaml
-uses: peaceiris/actions-gh-pages@v3
-publish_branch: gh-pages
-publish_dir: target/site/allure-maven-plugin
-destination_dir: ${{ github.run_number }}
-keep_files: true
-```
-
-Only runs on `main` branch pushes. Each run gets its own directory by run number.
-
-**Report URL:** `https://romasky.github.io/play-api-java/{run_number}/`
-
-### 8. Update Pages index (latest)
-```yaml
-uses: peaceiris/actions-gh-pages@v3
-destination_dir: latest
-keep_files: true
-```
-
-Keeps `latest/` always pointing to the most recent run's report.
-
-**Latest report:** `https://romasky.github.io/play-api-java/latest/`
-
-## Report Artifacts
-
-| Artifact | Contents | Retention |
+| Artifact / location | Contents | Retention |
 |---|---|---|
-| `allure-results-{N}` | Raw Allure JSON | 30 days |
-| `cucumber-report-{N}` | HTML + JSON + XML | 30 days |
-| GitHub Pages `/{N}/` | Allure HTML report | Permanent |
-| GitHub Pages `/latest/` | Latest Allure HTML | Permanent (overwritten each run) |
+| `allure-results-<N>` | raw Allure JSON | 30 days |
+| `cucumber-report-<N>` | Cucumber JSON, XML, HTML | 30 days |
+| Pages `/<N>/` | Allure HTML for run N | kept (`keep_files: true`) |
+| Pages `/latest/` | most recent `main` run | overwritten each run |
 
-## Environment Variables
+### Variables
 
-Set in **Settings → Secrets and variables → Actions → Variables**:
-
-| Variable | Description |
+| Repository variable | Effect |
 |---|---|
-| `BASE_URL` | Override base URL (e.g., `https://staging.play-qa.com`) |
+| `BASE_URL` | target environment for `-DbaseUrl`. If unset, `https://www.play-qa.com` is used |
 
-## Allure Failure Categories
+## quality.yml: offline gates
 
-Defined in `src/test/resources/categories.json`, copied to `target/allure-results` during `test` phase:
+Triggers: `push` to `main` / `develop`, `pull_request` into `main`, `workflow_dispatch`. Permissions: `contents: read`.
 
-| Category | Status | Pattern |
+| # | Step | Command |
 |---|---|---|
-| Product Defects | `failed` | `AssertionError`, `expected…but was` |
-| Test Defects | `broken` | `NullPointerException`, `ClassCastException`, `Context variable.*not found` |
-| Rate Limit Errors | `broken`/`failed` | `429`, `RATE_LIMIT_EXCEEDED`, `Too Many Requests` |
-| Infrastructure Problems | `broken` | `Connection refused`, `SocketTimeout`, `UnknownHost` |
-| Skipped Tests | `skipped` | (all skipped) |
+| 1 | Checkout, Java 17 (Temurin, Maven cache) | |
+| 2 | Run quality gates | `mvn -B -ntp -Pquality verify` |
+| 3 | Python for Dryer | `actions/setup-python@v5`, Python 3.12 |
+| 4 | Dryer | `tools/dryer/dryer-gate.sh` |
+| 5 | Upload gate reports (`always()`) | artifact `quality-reports-<run_number>`: `target/site/jacoco`, `target/pit-reports`, `target/cpd.xml`, kept 30 days |
+
+What each gate checks and how to read a failure is on [[Quality-Gates]].
